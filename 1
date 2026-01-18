@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SJKC Kuen Cheng 2 - Jadual Bertugas 2026 (V4.1)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .no-duty-card { background-color: #f8fafc !important; color: #94a3b8 !important; border-left: 4px solid #cbd5e1 !important; opacity: 0.6; }
+        .checked-ok { border-left: 6px solid #22c55e !important; background-color: #f0fdf4 !important; }
+        .checked-bad { border-left: 6px solid #ef4444 !important; background-color: #fef2f2 !important; }
+        ::-webkit-scrollbar { display: none; }
+        
+        .time-header { margin: 24px 0 12px 0; display: flex; align-items: center; gap: 12px; }
+        .time-header::after { content: ""; flex: 1; height: 1px; background: #e2e8f0; }
+        .time-label { font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; padding: 4px 12px; border-radius: 6px; color: white; white-space: nowrap; }
+        .pill-morning { background: #4f46e5; }
+        .pill-rehat { background: #f59e0b; }
+        .pill-balik { background: #059669; }
+        
+        .duty-card { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 12px; transition: all 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+
+        .btn-report { width: 100%; padding: 12px; border-radius: 10px; font-size: 11px; font-weight: 800; text-transform: uppercase; border: 1px solid #e2e8f0; background: #f8fafc; transition: all 0.2s; cursor: pointer; }
+        .btn-report:disabled { opacity: 0.5; cursor: not-allowed; background: #f1f5f9; color: #94a3b8; }
+        
+        #noteModal { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.8); z-index: 1000; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }
+        
+        .calendar-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; scroll-behavior: smooth; }
+        .date-card { min-width: 60px; height: 75px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 12px; border: 1px solid #e2e8f0; background: white; transition: all 0.2s; cursor: pointer; }
+        .date-card.active { background: #0f172a; border-color: #0f172a; color: white; transform: scale(1.05); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
+        .date-card.today { border: 2px solid #4f46e5; }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans antialiased text-slate-900">
+
+<div id="noteModal">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl">
+        <h3 class="font-black text-slate-800 uppercase text-lg mb-2">Catatan Laporan</h3>
+        <textarea id="noteInput" class="w-full p-4 border rounded-xl bg-slate-50 focus:outline-none focus:ring-2 focus:ring-red-500 text-sm mb-4" rows="3" placeholder="Sebab tidak memuaskan..."></textarea>
+        <div class="flex gap-3">
+            <button onclick="closeModal()" class="flex-1 py-3 text-xs font-black uppercase text-slate-400 border rounded-xl">Batal</button>
+            <button onclick="submitWithNote()" class="flex-1 py-3 text-xs font-black uppercase bg-red-600 text-white rounded-xl shadow-lg shadow-red-200">Hantar</button>
+        </div>
+    </div>
+</div>
+
+<div class="max-w-md mx-auto min-h-screen flex flex-col bg-white shadow-xl border-x border-slate-200">
+    <header class="bg-slate-900 text-white p-6 shrink-0">
+        <div class="flex justify-between items-start">
+            <div>
+                <h1 class="text-xl font-bold tracking-tight">SJKC KUEN CHENG 2</h1>
+                <p class="text-slate-400 text-[10px] uppercase font-bold mt-1 tracking-widest">Sistem Laporan Bertugas 2026</p>
+            </div>
+            <button onclick="toggleAdmin()" id="adminBtn" class="text-[9px] bg-slate-800 px-2 py-1 rounded border border-slate-700 uppercase font-bold tracking-wider">Admin</button>
+        </div>
+    </header>
+
+    <!-- Calendar View -->
+    <div class="p-4 bg-white sticky top-0 z-50 border-b shadow-sm space-y-4">
+        <div class="calendar-strip" id="calendarStrip"></div>
+        <input type="text" id="teacherSearch" placeholder="CARI NAMA GURU..." class="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white outline-none font-bold text-xs uppercase">
+    </div>
+
+    <div class="flex-1 p-4 overflow-y-auto pb-10" id="dutyList"></div>
+
+    <div id="lockMessage" class="hidden mx-4 mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-center">
+        <p class="text-[10px] text-amber-700 font-bold uppercase">🔒 Paparan Sahaja. Anda tidak boleh menukar laporan hari yang sudah lepas.</p>
+    </div>
+
+    <footer class="p-6 border-t bg-slate-50 shrink-0 text-center">
+        <p class="text-[11px] text-slate-500 uppercase font-black tracking-[0.2em]">SJKC KUEN CHENG 2</p>
+    </footer>
+</div>
+
+<script>
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxwc7hRbimXvy4TALUiU2m12buTGImbUc1j01Qw2o8dFLUabfYJ3OELk4S5geWSBGo/exec"; 
+    const ADMIN_PASS = "123DNY"; 
+    let isAdmin = false;
+    let pendingReport = null;
+    
+    // State
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    let selectedDate = new Date(today);
+    
+    const daysMalay = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
+
+    // Duty Data Updated with missing teachers for 1:00-1:30pm Kantin
+    const dutyData = [
+        { t: "7.00am-7.30am", l: "Koridor Pintu depan sekolah", Isnin: "KO TAI YUN", Selasa: "LIM SHIE MEIN", Rabu: "CHIK MUN HENG", Khamis: "TAN CHEE CUNG", Jumaat: "WONG XIN RUI" },
+        { t: "7.00am-7.30am", l: "Gate B", Isnin: "LIM SIEW CHIN", Selasa: "CHIK MUN HENG", Rabu: "KONG SOOK MEI", Khamis: "SIEW CHIA HWEE", Jumaat: "HO YU HAN" },
+        { t: "7.00am-7.30am", l: "Kantin/ Kedai buku/ Lobi", Isnin: "WONG YIK PHING", Selasa: "TAY XIN YING", Rabu: "LEE WAI KEE", Khamis: "HO YU HAN", Jumaat: "EMILY TING" },
+        { t: "7.00am-7.30am", l: "Ground & 1st floor", Isnin: "EMILY TING", Selasa: "JONG CHIEN BOON", Rabu: "HO YU HAN", Khamis: "EMILY TING", Jumaat: "TEH KAH YAN" },
+        { t: "7.00am-7.30am", l: "2nd & 3rd floor", Isnin: "LIEW JIE YING", Selasa: "TING KEE HAN", Rabu: "CHUAN YIEW YEE", Khamis: "TING KEE HAN", Jumaat: "LOI HUEI MEE" },
+        
+        { t: "9.30am-10.00am", l: "Kantin (A)", Isnin: "YEE KAR MUN", Selasa: "YEE KAR MUN", Rabu: "HONG SHALL WAY", Khamis: "TEOH WEI JUN", Jumaat: "LIM SIEW CHIN" },
+        { t: "9.30am-10.00am", l: "Kantin (B)", Isnin: "LEE SIEW LENG", Selasa: "LEE SIEW LENG", Rabu: "CHIA SUAN NEO", Khamis: "YAP SUE WAN", Jumaat: "TAY XIN YING" },
+        { t: "9.30am-10.00am", l: "Kantin (C)", Isnin: "TING KEE HAN", Selasa: "WONG YIK PHING", Rabu: "TENG LEE PING", Khamis: "TENG LEE PING", Jumaat: "HONG SHALL WAY" },
+        { t: "9.30am-10.00am", l: "Ground Floor", Isnin: "NGUANG SIEW MIE", Selasa: "AW MEE YEE", Rabu: "YEE SOW TING", Khamis: "YEOH XUE FEN", Jumaat: "CIKGU A" },
+        { t: "9.30am-10.00am", l: "1st Floor", Isnin: "CHAM NGEE CHUNG", Selasa: "TAN SIEW CHIN", Rabu: "CHAM NGEE CHUNG", Khamis: "WONG SOOK LIAN", Jumaat: "WONG SOOK LIAN" },
+        { t: "9.30am-10.00am", l: "Penyelaras Grd/1st", Isnin: "TEH MENG PEI", Selasa: "LISA WONG SIAO CHING", Rabu: "NUR AINA", Khamis: "MOSES CHUNG SIE ONN", Jumaat: "FARAHIYAH BT MOHAMMED" },
+        { t: "9.30am-10.00am", l: "Perpustakaan", Isnin: "CHIN CHING YEE", Selasa: "LAI WAI KEH", Rabu: "LAW SIEW HONG", Khamis: "NUR ATIQAH", Jumaat: "LIEW JIE YING" },
+
+        { t: "10.00am-10.30am", l: "Kantin (A)", Isnin: "ZOOL HILMI", Selasa: "KO TAI YUN", Rabu: "TEH MENG PEI", Khamis: "LIM SHIE MEIN", Jumaat: "LAW SIEW HONG" },
+        { t: "10.00am-10.30am", l: "Kantin (B)", Isnin: "NUR ATIQAH", Selasa: "FARAHIYAH BT MOHAMMED", Rabu: "TAN SIEW CHIN", Khamis: "CHUAN YIEW YEE", Jumaat: "TEH KAH YAN" },
+        { t: "10.00am-10.30am", l: "2nd floor", Isnin: "ONG PEI YI", Selasa: "ONG PEI YI", Rabu: "TAN PEY EN", Khamis: "AW MEE YEE", Jumaat: "YEOH XUE FEN" },
+        { t: "10.00am-10.30am", l: "3rd floor", Isnin: "LOI HUEI MEE", Selasa: "WONG LEE KING", Rabu: "SIEW CHIA HWEE", Khamis: "WENDY CHEW SEOW LIAN", Jumaat: "YEE SOW TING" },
+        { t: "10.00am-10.30am", l: "Penyelaras 2nd/3rd", Isnin: "LOH LU MEI", Selasa: "WONG XIN RUI", Rabu: "JONG CHIEN BOON", Khamis: "WONG HUANG CHUNG", Jumaat: "LIM SHIE MEIN" },
+        { t: "10.00am-10.30am", l: "Perpustakaan", Isnin: "CHIN HUI HUI", Selasa: "LOI HUEI MEE", Rabu: "ANDREW SIA CHOU YANG", Khamis: "LEE WAI KEE", Jumaat: "WONG YIK PHING" },
+
+        { t: "12.30pm-1.00pm", l: "Gate B", Isnin: "", Selasa: "", Rabu: "YAP ZI CHING", Khamis: "SIA HWA ANG", Jumaat: "VIKNESWARI A/P SEKHAR" },
+        { t: "12.30pm-1.00pm", l: "Koridor Parkir Kereta", Isnin: "", Selasa: "", Rabu: "TEOH BOON HOOI", Khamis: "LAI WAI KEH", Jumaat: "HOI ZING YIT" },
+        { t: "12.30pm-1.00pm", l: "Kantin", Isnin: "", Selasa: "", Rabu: "WONG MEI YEE", Khamis: "WONG LEE KING", Jumaat: "LOK PEI XIAN" },
+        { t: "12.30pm-1.00pm", l: "Kantin (Extra)", Isnin: "", Selasa: "", Rabu: "ZOOL HILMI", Khamis: "CHONG ENG SENG", Jumaat: "LISA WONG SIAO CHING" },
+        { t: "12.30pm-1.00pm", l: "Lobi", Isnin: "", Selasa: "", Rabu: "SHIM HUI LU", Khamis: "TAN CHEE CUNG", Jumaat: "SIA HWA ANG" },
+        { t: "12.30pm-1.00pm", l: "Dewan/Lobi", Isnin: "", Selasa: "", Rabu: "YEANG SAY SHIN", Khamis: "SHIM HUI LU", Jumaat: "YAP ZI CHING" },
+        { t: "12.30pm-1.00pm", l: "Dewan", Isnin: "", Selasa: "", Rabu: "CHIN HUI HUI", Khamis: "CIKGU A", Jumaat: "NUR AINA" },
+        { t: "12.30pm-1.00pm", l: "Dewan (B)", Isnin: "", Selasa: "", Rabu: "LOH LU MEI", Khamis: "FARAHIYAH BT MOHAMMED", Jumaat: "CHIK MUN HENG" },
+
+        { t: "1.00pm-1.30pm", l: "Gate B", Isnin: "TEOH WEI JUN", Selasa: "VIKNESWARI A/P SEKHAR", Rabu: "", Khamis: "TEH WEI NEE", Jumaat: "YEANG SAY SHIN" },
+        { t: "1.00pm-1.30pm", l: "Parkir Kereta", Isnin: "CHONG ENG SENG", Selasa: "ANDREW SIA", Rabu: "", Khamis: "CHAM NGEE CHUNG", Jumaat: "TEOH WEI JUN" },
+        // UPDATED: Added Chin Ching Yee and Tan Lai Yin here
+        { t: "1.00pm-1.30pm", l: "Kantin", Isnin: "CHIN CHING YEE", Selasa: "LOK PEI XIAN", Rabu: "VIKNESWARI A/P SEKHAR", Khamis: "TEH MENG PEI", Jumaat: "NGUANG SIEW MIE" },
+        { t: "1.00pm-1.30pm", l: "Kantin (2)", Isnin: "TAN LAI YIN", Selasa: "TAN LAI YIN", Rabu: "TAN LAI YIN", Khamis: "TAN LAI YIN", Jumaat: "TAN LAI YIN" },
+        { t: "1.00pm-1.30pm", l: "Lobi (A)", Isnin: "KONG SOOK MEI", Selasa: "ZOOL HILMI", Rabu: "", Khamis: "YAP SUE WAN", Jumaat: "WONG MEI YEE" },
+        { t: "1.00pm-1.30pm", l: "Lobi (B)", Isnin: "LIM SIEW CHIN", Selasa: "TEH WEI NEE", Rabu: "", Khamis: "TAN KOK CHUN", Jumaat: "LIEW JIE YING" },
+        { t: "1.00pm-1.30pm", l: "Dewan (A)", Isnin: "CHIA SUAN NEO", Selasa: "NUR AINA", Rabu: "CIKGU A", Khamis: "CHUAN YIEW YEE", Jumaat: "TAN KOK CHUN" },
+        { t: "1.00pm-1.30pm", l: "Dewan (B)", Isnin: "SIEW CHIA HWEE", Selasa: "NUR ATIQAH", Rabu: "TAN PEY EN", Khamis: "MOSES CHUNG SIE ONN", Jumaat: "WENDY CHEW SEOW LIAN" }
+    ];
+
+    function initCalendar() {
+        const strip = document.getElementById('calendarStrip');
+        const startDate = new Date(today);
+        startDate.setDate(startDate.getDate() - 7); // Show 7 days before
+
+        for (let i = 0; i < 21; i++) {
+            const d = new Date(startDate);
+            d.setDate(d.getDate() + i);
+            if (d.getDay() === 0 || d.getDay() === 6) continue;
+
+            const card = document.createElement('div');
+            const isToday = d.getTime() === today.getTime();
+            card.className = `date-card ${isToday ? 'today active' : ''}`;
+            card.id = `date-${d.toISOString().split('T')[0]}`;
+            card.innerHTML = `
+                <span class="text-[9px] font-black uppercase opacity-60">${daysMalay[d.getDay()]}</span>
+                <span class="text-lg font-bold">${d.getDate()}</span>
+                <span class="text-[8px] font-bold opacity-60">${d.toLocaleString('default', { month: 'short' })}</span>
+            `;
+            card.onclick = () => selectDate(d);
+            strip.appendChild(card);
+        }
+        
+        setTimeout(() => {
+            const active = document.querySelector('.date-card.active');
+            if (active) active.scrollIntoView({ behavior: 'smooth', inline: 'center' });
+        }, 100);
+    }
+
+    function selectDate(d) {
+        selectedDate = new Date(d);
+        document.querySelectorAll('.date-card').forEach(c => c.classList.remove('active'));
+        document.getElementById(`date-${d.toISOString().split('T')[0]}`).classList.add('active');
+        updateUI();
+    }
+
+    function toggleAdmin() {
+        if (!isAdmin) {
+            const p = prompt("Kata Laluan Admin:");
+            if (p === ADMIN_PASS) { isAdmin = true; updateUI(); }
+        } else {
+            isAdmin = false;
+            updateUI();
+        }
+    }
+
+    function updateUI() {
+        const query = document.getElementById('teacherSearch').value.toUpperCase();
+        const list = document.getElementById('dutyList');
+        const dayName = daysMalay[selectedDate.getDay()];
+        const isHistorical = selectedDate.getTime() < today.getTime();
+        const isFuture = selectedDate.getTime() > today.getTime();
+        
+        // Show lock message if date is not today
+        document.getElementById('lockMessage').className = ((isHistorical || isFuture) && !isAdmin) ? "block mx-4 mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-center" : "hidden";
+
+        list.innerHTML = '';
+        let lastTime = "";
+
+        dutyData.forEach((item) => {
+            const name = item[dayName] || "";
+            if (query && !name.includes(query)) return;
+            if (!name && !query) return;
+
+            if (item.t !== lastTime) {
+                const header = document.createElement('div');
+                header.className = "time-header";
+                let colorClass = item.t.includes("7.00") ? "pill-morning" : (item.t.includes("9.30") || item.t.includes("10.00") ? "pill-rehat" : "pill-balik");
+                header.innerHTML = `<span class="time-label ${colorClass}">${item.t}</span>`;
+                list.appendChild(header);
+                lastTime = item.t;
+            }
+
+            const dateKey = selectedDate.toISOString().split('T')[0];
+            const key = `v4_${dateKey}_${item.t}_${item.l}_${name}`;
+            const savedStatus = localStorage.getItem(key); 
+            const savedNote = localStorage.getItem(key + "_note");
+
+            const card = document.createElement('div');
+            card.className = `duty-card ${name === "" ? 'no-duty-card' : (savedStatus === 'OK' ? 'checked-ok' : (savedStatus === 'BAD' ? 'checked-bad' : ''))}`;
+            
+            card.innerHTML = `
+                <div class="flex flex-col gap-3">
+                    <div class="flex justify-between items-start">
+                        <div class="flex-1 pr-2">
+                            <span class="font-black text-slate-800 uppercase text-sm">${name || "TIADA TUGAS"}</span>
+                            <div class="text-[10px] text-slate-400 font-bold mt-1 uppercase tracking-wide">📍 ${item.l}</div>
+                        </div>
+                        ${savedStatus ? `<span class="text-[8px] font-black px-2 py-1 rounded uppercase ${savedStatus === 'OK' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">${savedStatus === 'OK' ? 'OK' : 'TIDAK OK'}</span>` : ''}
+                    </div>
+                    ${savedNote ? `<div class="bg-red-50 p-2 rounded text-[10px] text-red-700 font-bold border border-red-100">CATATAN: ${savedNote}</div>` : ''}
+                    ${name !== "" && (!savedStatus || isAdmin) ? `
+                        <div class="flex gap-2">
+                            <button ${(isHistorical || isFuture) && !isAdmin ? 'disabled' : ''} onclick="recordDuty('${key}', 'OK', '${name}', '${item.t}', '${item.l}')" 
+                                class="btn-report flex-1 hover:bg-green-600 hover:text-white">✅ OK</button>
+                            <button ${(isHistorical || isFuture) && !isAdmin ? 'disabled' : ''} onclick="openNoteModal('${key}', '${name}', '${item.t}', '${item.l}')" 
+                                class="btn-report flex-1 text-red-500 hover:bg-red-600 hover:text-white">❌ TIDAK OK</button>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+            list.appendChild(card);
+        });
+    }
+
+    function openNoteModal(key, name, t, l) {
+        pendingReport = { key, name, t, l };
+        document.getElementById('noteModal').style.display = 'flex';
+        document.getElementById('noteInput').focus();
+    }
+
+    function closeModal() {
+        document.getElementById('noteModal').style.display = 'none';
+        document.getElementById('noteInput').value = '';
+    }
+
+    function submitWithNote() {
+        const note = document.getElementById('noteInput').value.trim();
+        if (!note) return;
+        localStorage.setItem(pendingReport.key + "_note", note);
+        recordDuty(pendingReport.key, 'BAD', pendingReport.name, pendingReport.t, pendingReport.l, note);
+        closeModal();
+    }
+
+    function recordDuty(key, status, name, t, l, note = "") {
+        localStorage.setItem(key, status);
+        const url = `${WEB_APP_URL}?nama=${encodeURIComponent(name)}&masa=${encodeURIComponent(t)}&lokasi=${encodeURIComponent(l)}&hari=${daysMalay[selectedDate.getDay()]}&status=${status}&catatan=${encodeURIComponent(note)}&tarikh=${selectedDate.toISOString().split('T')[0]}`;
+        fetch(url, { mode: 'no-cors' });
+        updateUI();
+    }
+
+    document.getElementById('teacherSearch').oninput = updateUI;
+    window.onload = () => { initCalendar(); updateUI(); };
+</script>
+</body>
+</html>
